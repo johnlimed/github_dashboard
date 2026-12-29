@@ -61,4 +61,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
-        run: find src-tauri/target -path '*release/bundle/*' -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \) -print0 | xargs -0 gh release upload "$TAG" --clobber
+        # By name, because the Linux build leaves its own tools in the same folder.
+        run: find src-tauri/target -path '*release/bundle/*' -type f \( -name 'Runboard_*.dmg' -o -name 'Runboard_*-setup.exe' -o -name 'Runboard_*.AppImage' -o -name 'Runboard_*.deb' \) -print0 | xargs -0 gh release upload "$TAG" --clobber
