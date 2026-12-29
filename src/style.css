@@ -34,7 +34,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 input::placeholder { color: var(--soft); }
 
 header { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; background: linear-gradient(#1f2538, var(--panel)); border-bottom: 1px solid var(--line); user-select: none; }
-/* Set by the Mac app, whose window buttons sit on the header. */
+/* A Mac's window buttons sit on the header. */
 .mac header { padding-left: 86px; }
 #filters { display: flex; gap: 6px; margin-left: 18px; }
 #filters button { display: inline-flex; align-items: center; gap: 7px; }
@@ -42,6 +42,19 @@ header { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 1
 #updated { margin-left: auto; color: var(--soft); }
 #notice { margin: 16px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; font-size: 14px; }
 code { font-family: var(--mono); background: var(--page); border-radius: 4px; padding: 2px 6px; user-select: all; }
+
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--page); font-weight: 650; padding: 9px 20px; }
+button.primary:hover { filter: brightness(1.1); }
+#welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px; text-align: center; background: radial-gradient(700px 480px at 50% 35%, #222a47, transparent); font-size: 15px; }
+#welcome h1 { font-size: 34px; letter-spacing: -0.03em; }
+#welcome p { max-width: 44ch; color: var(--soft); }
+#welcome-body { display: flex; flex-direction: column; align-items: center; gap: 18px; min-height: 230px; }
+#welcome .problem, #welcome .code { color: var(--text); }
+.code { padding: 12px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font: 600 34px var(--mono); letter-spacing: 0.08em; user-select: all; }
+#choose { margin: auto; padding: 32px; text-align: center; }
+#choose h2 { font-size: 20px; color: var(--text); }
+#choose p { max-width: 46ch; margin: 10px auto 20px; color: var(--soft); font-size: 14px; }
+.empty-account { display: none !important; }
 
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr) 300px; }
 main > * { min-height: 0; overflow-y: auto; padding: 14px; }
@@ -59,6 +72,8 @@ nav { border-right: 1px solid var(--line); }
 #quiet { margin-top: 14px; color: var(--soft); }
 #quiet summary { cursor: pointer; }
 #quiet li { margin: 5px 0; overflow-wrap: anywhere; }
+
+.account { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 
 .graph-pane { background: radial-gradient(900px 420px at 30% 0, #1a2036, transparent) var(--page); }
 #graph { display: flex; }
@@ -108,6 +123,12 @@ nav { border-right: 1px solid var(--line); }
 .empty { color: var(--soft); padding: 8px 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
+@media (min-width: 961px) and (max-width: 1160px) {
+  main { grid-template: minmax(0, 3fr) minmax(0, 2fr) / 220px minmax(0, 1fr); }
+  nav { grid-row: span 2; }
+  .health-pane { border-left: 0; border-top: 1px solid var(--line); }
+  #health { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 10px; align-items: start; }
+}
 @media (max-width: 960px) {
   body { height: auto; min-height: 100%; }
   header { position: sticky; top: 0; z-index: 1; }

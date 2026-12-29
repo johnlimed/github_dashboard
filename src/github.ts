@@ -1,9 +1,20 @@
 import { runState } from './summary.ts'
 import { UserError, type GitHub, type Repo, type Run } from './types.ts'
 
-const API = 'https://api.github.com'
 const PAGE = 100
 const MAX_PAGES = 10
+
+/** GitHub's answer to one request, as the Rust side passes it on. */
+export interface Answer {
+  status: number
+  etag: string | null
+  /** The hourly request limit is used up. */
+  limited: boolean
+  body: string
+}
+
+/** Sends a request with the login attached. The page itself never holds the login. */
+export type Send = (path: string, etag: string | null) => Promise<Answer>
 
 type Json = Record<string, unknown>
 
@@ -37,56 +48,53 @@ const toRun = (raw: Json): Run => {
   }
 }
 
-function explain(response: Response): UserError {
-  if (response.status === 401) return new UserError('signed-out', 'GitHub did not accept the sign-in. It may have expired.')
-  if (response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0') {
-    return new UserError('github', 'GitHub’s hourly request limit is used up. Try again later.')
-  }
-  if (response.status === 403 || response.status === 404) return new UserError('github', 'Your sign-in cannot read this from GitHub.')
-  return new UserError('github', `GitHub answered with an error (${response.status}).`)
+function explain({ status, limited }: Answer): UserError {
+  if (status === 401) return new UserError('signed-out', 'GitHub no longer accepts this sign-in. Please sign in again.')
+  if (limited) return new UserError('github', 'GitHub’s hourly request limit is used up. Try again later.')
+  if (status === 403 || status === 404) return new UserError('github', 'Your sign-in cannot read this from GitHub.')
+  return new UserError('github', `GitHub answered with an error (${status}).`)
 }
 
-export function createGitHub(getToken: () => Promise<string>, fetcher: typeof fetch = fetch): GitHub {
+export function createGitHub(send: Send): GitHub {
   // GitHub does not count "not modified" answers towards the hourly limit, which makes frequent refreshes cheap.
   const seen = new Map<string, { etag: string; body: unknown }>()
 
   async function get(path: string): Promise<unknown> {
-    const token = await getToken()
     const known = seen.get(path)
-    let response: Response
+    const answer = await send(path, known?.etag ?? null)
+    if (answer.status === 304 && known) return known.body
+    if (answer.status !== 200) throw explain(answer)
+    let body: unknown
     try {
-      response = await fetcher(API + path, {
-        headers: {
-          accept: 'application/vnd.github+json',
-          authorization: `Bearer ${token}`,
-          'user-agent': 'runboard',
-          'x-github-api-version': '2022-11-28',
-          ...(known && { 'if-none-match': known.etag }),
-        },
-        signal: AbortSignal.timeout(20_000),
-      })
-      if (response.status === 304 && known) return known.body
-      if (response.ok) {
-        const body: unknown = await response.json()
-        const etag = response.headers.get('etag')
-        if (etag) seen.set(path, { etag, body })
-        return body
-      }
+      body = JSON.parse(answer.body)
     } catch {
-      throw new UserError('github', 'Could not reach GitHub.')
+      throw new UserError('github', 'GitHub’s answer could not be read.')
     }
-    throw explain(response)
+    if (answer.etag) seen.set(path, { etag: answer.etag, body })
+    return body
+  }
+
+  async function getPages(path: string, key: string): Promise<Json[]> {
+    const items: Json[] = []
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const batch = list(field(await get(`${path}?per_page=${PAGE}&page=${page}`), key))
+      items.push(...batch)
+      if (batch.length < PAGE) break
+    }
+    return items
   }
 
   return {
+    // The repos people chose when they installed Runboard's GitHub App on an account or organisation.
     async listRepos() {
-      const repos: Json[] = []
-      for (let page = 1; page <= MAX_PAGES; page++) {
-        const batch = list(await get(`/user/repos?sort=pushed&per_page=${PAGE}&page=${page}`))
-        repos.push(...batch)
-        if (batch.length < PAGE) break
-      }
-      return repos.filter((repo) => repo.archived !== true).map(toRepo)
+      const installations = (await getPages('/user/installations', 'installations')).filter((item) => !item.suspended_at)
+      const repos = await Promise.all(
+        installations.map((item) => getPages(`/user/installations/${Number(item.id)}/repositories`, 'repositories')),
+      )
+      return repos
+        .flat()
+        .filter((repo) => repo.archived !== true)
+        .map(toRepo)
     },
     async listRuns(repo) {
       return list(field(await get(`/repos/${repo}/actions/runs?per_page=50`), 'workflow_runs')).map(toRun)

@@ -49,10 +49,12 @@ export interface GitHub {
   listActiveWorkflowIds(repo: string): Promise<number[]>
 }
 
+export type ErrorCode = 'signed-out' | 'github' | 'cancelled'
+
 /** An error whose message is written for the person looking at the page. */
 export class UserError extends Error {
-  code: 'signed-out' | 'github'
-  constructor(code: 'signed-out' | 'github', message: string) {
+  code: ErrorCode
+  constructor(code: ErrorCode, message: string) {
     super(message)
     this.code = code
   }

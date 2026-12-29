@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Runboard</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <!-- data-tauri-drag-region: dragging here moves the window. -->
+    <section id="welcome" aria-live="polite" data-tauri-drag-region>
+      <img src="icon.svg" alt="" width="88" height="88" data-tauri-drag-region />
+      <h1>Runboard</h1>
+      <div id="welcome-body"><p>Loading…</p></div>
+    </section>
+    <header data-tauri-drag-region hidden>
+      <img src="icon.svg" alt="" width="30" height="30" data-tauri-drag-region />
+      <h1 data-tauri-drag-region>Runboard</h1>
+      <div id="filters" role="group" aria-label="Show repos by result"></div>
+      <p id="updated" role="status" data-tauri-drag-region>Loading…</p>
+      <button id="refresh" type="button">Refresh</button>
+    </header>
+    <div id="notice" role="alert" hidden></div>
+    <section id="choose" hidden>
+      <h2>Which repos should Runboard watch?</h2>
+      <p>Choose them on GitHub, then come back here. Runboard can only read the runs of the repos you choose, never their code.</p>
+      <button type="button" class="primary choose-repos">Choose repos on GitHub</button>
+      <button type="button" class="sign-out">Sign out</button>
+    </section>
+    <main id="main" hidden>
+      <nav aria-labelledby="repos-title">
+        <h2 id="repos-title">Repos</h2>
+        <input id="search" type="search" placeholder="Find a repo" aria-label="Find a repo" />
+        <ul id="repos"></ul>
+        <details id="quiet" hidden>
+          <summary></summary>
+          <ul></ul>
+        </details>
+        <div class="account">
+          <button type="button" class="choose-repos">Choose repos</button>
+          <button type="button" class="sign-out">Sign out</button>
+        </div>
+      </nav>
+      <section class="graph-pane" aria-labelledby="graph-title">
+        <h2 id="graph-title">Latest runs</h2>
+        <div id="graph"></div>
+      </section>
+      <section class="health-pane" aria-labelledby="health-title">
+        <h2 id="health-title">Workflows</h2>
+        <div id="health"></div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,7 +1,12 @@
+import { backend } from './backend.ts'
+import { loadDashboard } from './dashboard.ts'
 import { ago, duration } from './format.js'
+import { createGitHub } from './github.ts'
 import { lanePath, layoutGraph } from './graph.js'
+import { showWelcome, startSignIn } from './sign-in.js'
+import { UserError } from './types.ts'
 
-/** @import { Dashboard, RepoSummary, Run, State, WorkflowSummary } from '../src/types.ts' */
+/** @import { Dashboard, RepoSummary, Run, State, WorkflowSummary } from './types.ts' */
 
 const REFRESH_MS = 60_000
 const COLUMN = 22
@@ -29,6 +34,7 @@ let colours = new Map()
 let lastBody = ''
 let updatedAt = 0
 let busy = false
+let github = createGitHub(backend.send)
 
 /** @param {string} id */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id))
@@ -257,36 +263,84 @@ function renderTimes() {
   if (updatedAt) byId('updated').textContent = `Updated ${ago(new Date(updatedAt).toISOString(), Date.now())}`
 }
 
-/** @param {{ code?: string, message: string } | null} problem */
-function renderNotice(problem) {
-  const notice = byId('notice')
-  notice.hidden = !problem
-  if (!problem) return notice.replaceChildren()
-  notice.replaceChildren(el('p', '', problem.message))
-  if (problem.code === 'signed-out') {
-    notice.append(el('p', '', 'In a terminal, run ', el('code', '', 'gh auth login'), ' and follow the steps, then press Refresh.'))
+/** @param {string | null} message */
+function renderNotice(message) {
+  byId('notice').hidden = !message
+  byId('notice').textContent = message
+}
+
+/** A new sign-in can see different repos, so there is nothing to show until it has chosen some. */
+function renderChoose() {
+  const none = dashboard?.repos.length === 0
+  byId('choose').hidden = !none
+  byId('filters').hidden = none
+  byId('main').classList.toggle('empty-account', none)
+}
+
+/** The menu bar or tray icon says how things are while the window is closed. @param {Dashboard} current */
+function reportStatus({ repos }) {
+  const failing = repos.filter((repo) => repo.state === 'failing').length
+  if (failing) return backend.showStatus(`${failing} ${failing === 1 ? 'repo' : 'repos'} failing`, failing)
+  return backend.showStatus(repos.length ? 'All good' : 'No repos chosen yet', 0)
+}
+
+/** @param {boolean} on */
+function showBoard(on) {
+  byId('welcome').hidden = on
+  for (const node of document.querySelectorAll('header')) node.hidden = !on
+  if (!on) {
+    byId('main').hidden = true
+    byId('choose').hidden = true
+    renderNotice(null)
   }
-  if (!dashboard) byId('updated').textContent = ''
+}
+
+/** @param {string} [message] */
+function signedOut(message) {
+  dashboard = null
+  filter = picked = null
+  lastBody = ''
+  updatedAt = 0
+  search.value = ''
+  github = createGitHub(backend.send)
+  document.title = 'Runboard'
+  showBoard(false)
+  backend.showStatus('Not signed in', 0)
+  startSignIn(() => {
+    showWelcome('Loading your repos…')
+    refresh()
+  }, message)
 }
 
 async function refresh() {
   if (busy) return
   busy = true
   refreshButton.disabled = true
+  const asked = github
   try {
-    const response = await fetch('/api/dashboard')
-    const body = await response.text()
-    if (!response.ok) return renderNotice(JSON.parse(body))
+    const loaded = await loadDashboard(asked)
+    // Signed out while this was loading.
+    if (asked !== github) return
     renderNotice(null)
     updatedAt = Date.now()
     // Nothing is redrawn when nothing changed, so focus and hover stay where they are.
+    const body = JSON.stringify(loaded)
     if (body !== lastBody) {
       lastBody = body
-      dashboard = JSON.parse(body)
+      dashboard = loaded
       render()
+      renderChoose()
     }
-  } catch {
-    renderNotice({ message: 'Runboard is not running. Start it again with npm start.' })
+    showBoard(true)
+    reportStatus(loaded)
+  } catch (error) {
+    if (asked !== github) return
+    if (error instanceof UserError && error.code === 'signed-out') return signedOut(error.message)
+    if (!(error instanceof UserError)) console.error(error)
+    showBoard(true)
+    if (!dashboard) byId('updated').textContent = ''
+    renderNotice(error instanceof UserError ? error.message : 'Something went wrong in Runboard.')
+    backend.showStatus('Could not reach GitHub', 0)
   } finally {
     busy = false
     refreshButton.disabled = false
@@ -294,10 +348,40 @@ async function refresh() {
   }
 }
 
+async function start() {
+  const { signedIn } = await backend.session()
+  if (!signedIn) return signedOut()
+  showWelcome('Loading your repos…')
+  await refresh()
+}
+
+document.documentElement.classList.toggle('mac', navigator.userAgent.includes('Mac'))
 search.oninput = render
 refreshButton.onclick = refresh
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && Date.now() - updatedAt > REFRESH_MS) refresh()
+for (const node of document.querySelectorAll('.choose-repos')) node.addEventListener('click', () => backend.chooseRepos())
+for (const node of document.querySelectorAll('.sign-out')) {
+  node.addEventListener('click', async () => {
+    await backend.signOut()
+    signedOut()
+  })
+}
+document.addEventListener('click', (event) => {
+  const anchor = event.target instanceof Element ? event.target.closest('a') : null
+  if (!anchor) return
+  event.preventDefault()
+  backend.openLink(anchor.href)
 })
-setInterval(() => (document.hidden ? undefined : refresh()), REFRESH_MS)
-refresh()
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'r' || !(event.metaKey || event.ctrlKey)) return
+  event.preventDefault()
+  if (!byId('main').hidden) refresh()
+})
+// Also when the window is closed: the menu bar or tray icon needs it.
+setInterval(() => {
+  if (updatedAt || !byId('notice').hidden) refresh()
+}, REFRESH_MS)
+// Coming back from choosing repos on GitHub.
+window.addEventListener('focus', () => {
+  if (dashboard && !dashboard.repos.length) refresh()
+})
+start()

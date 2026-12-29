@@ -5,58 +5,65 @@
 ```mermaid
 flowchart LR
   you([You]) --> page
-  you --> app
-  subgraph computer[Your computer]
-    app["Mac app<br/>mac/"] -->|shows in its window| page
-    app -->|"starts, stops, counts failing repos"| server
-    page["Page<br/>public/"] -->|/api/dashboard| server["Local server<br/>src/server.ts"]
-    server --> dashboard["Load all repos<br/>src/dashboard.ts"]
-    dashboard --> summary["Work out results<br/>src/summary.ts, no outside calls"]
-    dashboard --> client["GitHub client<br/>src/github.ts"]
-    client --> token["Token<br/>src/token.ts"]
-    token --> gh[gh CLI or GITHUB_TOKEN]
+  you -->|enter the code, choose repos| web[github.com]
+  subgraph app[Runboard, on your computer]
+    page["Page<br/>src/app.js, src/sign-in.js"] --> logic["Load repos, work out results<br/>src/dashboard.ts, github.ts, summary.ts, graph.js"]
+    page -->|commands| rust["Rust side<br/>src-tauri/src/lib.rs"]
+    logic -->|"github_get (src/backend.ts)"| rust
+    rust --> auth["Sign-in<br/>auth.rs"]
+    rust --> api["Requests<br/>api.rs"]
+    rust --> tray["Menu bar or tray icon<br/>tray.rs"]
+    auth --> store["Login store<br/>store.rs"]
   end
-  client -->|read only| api[(GitHub REST API)]
+  store --> os[(Keychain, Credential Manager<br/>or Secret Service)]
+  auth --> web
+  api -->|read only| rest[(GitHub REST API)]
 ```
 
-`src/types.ts` holds the shared types and the `GitHub` interface, which tests replace with their own. `src/main.ts` connects the parts. `public/graph.js` works out the lines of the run graph, apart from the drawing in `public/app.js`.
+- `src/` is the page and all the logic about runs. `github.ts` is given a function that sends requests, so tests pass their own.
+- `src-tauri/src/` holds what the page must not or cannot do. `store.rs` is an interface, so tests keep logins in memory.
+- `src-tauri/github-app.json` names Runboard’s registration on GitHub. It is public.
 
-## The Mac app
-
-`mac/main.swift` starts the rest: `ServerProcess.swift` runs the server, `MainWindow.swift` shows the page and `StatusItem.swift` is the menu bar icon.
+## Sign-in
 
 ```mermaid
 sequenceDiagram
-  participant A as Mac app
-  participant S as Server (bundled Node)
-  A->>S: start on any free port, holding its input open
-  S-->>A: prints its address
-  A->>A: load the page in the window
-  loop every minute, and on waking
-    A->>S: GET /api/dashboard
-    S-->>A: results, counted for the menu bar
+  actor You
+  participant P as Page
+  participant R as Rust side
+  participant G as github.com
+  You->>P: Sign in with GitHub
+  P->>R: start_sign_in
+  R->>G: ask for a code
+  G-->>P: code, shown to you
+  You->>G: enter the code and approve
+  P->>R: finish_sign_in
+  loop until approved, refused, cancelled or run out
+    R->>G: approved yet?
   end
-  Note over A,S: When the app quits or crashes the input closes and the server stops
+  G-->>R: login (8 hours) and refresh token (6 months)
+  R->>R: save in the password store
+  Note over R,G: Later, shortly before the login runs out, the refresh token gets a new pair
 ```
 
-`scripts/build-app.sh` compiles the Swift, makes the icon and copies in Node, `src/` and `public/`.
+If GitHub refuses the refresh, the login is deleted and the sign-in page returns. If GitHub cannot be reached, the login is kept.
 
 ## A refresh
 
 ```mermaid
 sequenceDiagram
   participant P as Page
-  participant S as Local server
-  participant G as GitHub
-  loop every minute while visible, or on Refresh
-    P->>S: GET /api/dashboard
-    S->>G: list repos
+  participant R as Rust side
+  participant G as GitHub REST API
+  loop every minute, also with the window closed
+    P->>R: github_get: chosen repos
     par 8 repos at a time
-      S->>G: runs and active workflows (If-None-Match)
-      G-->>S: new data, or 304 unchanged
+      P->>R: github_get: runs and active workflows
+      R->>G: with the login and If-None-Match
+      G-->>P: new data, or 304 unchanged
     end
-    S-->>P: results
     P->>P: redraw only if something changed
+    P->>R: show_status for the menu bar or tray
   end
 ```
 
@@ -64,8 +71,14 @@ A repo that cannot be read is listed with its reason; the others still show.
 
 ## Access
 
-The server listens on 127.0.0.1 only and refuses requests with any other host name, so other computers and other websites cannot read it. The token stays in the server’s memory: never sent to the page, saved or logged. The app’s window stays on the local page; only links to github.com are passed on, to the browser.
+- The page never receives the login. `api.rs` refuses any request but the four kinds the dashboard makes, and only `https://github.com/` links are opened.
+- The page loads nothing from outside the app (content security policy in `tauri.conf.json`), and text from GitHub is only ever set as text.
+- GitHub limits Runboard to reading Actions on the repos each person chose.
 
-## Checks
+## Checks and releases
 
-`.github/workflows/check.yml` runs types, lint and tests on every push, and builds the Mac app on a Mac runner. Nothing is deployed.
+```mermaid
+flowchart LR
+  push[Push] --> check["check.yml<br/>types, lint, tests, then a build on Mac, Windows and Linux"]
+  hand[Started by hand] --> release["release.yml"] --> draft[Draft release with all downloads] -->|published by hand| people([People install it])
+```

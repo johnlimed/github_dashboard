@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ago, duration } from '../public/format.js'
+import { ago, duration } from '../src/format.js'
 
 const now = Date.parse('2026-01-10T12:00:00Z')
 

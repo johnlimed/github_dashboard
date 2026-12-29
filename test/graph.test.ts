@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lanePath, layoutGraph } from '../public/graph.js'
+import { lanePath, layoutGraph } from '../src/graph.js'
 
 const mains = new Map([['reef', 'main'], ['tide', 'main']])
 const on = (repo: string, branch = 'main') => ({ repo, branch })
