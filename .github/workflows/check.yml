@@ -1,4 +1,4 @@
-# Checks every push: types, lint and tests. There is no build step: Node runs the TypeScript as it is.
+# Checks every push: types, lint, tests, and that the Mac app builds.
 name: Check
 
 on: push
@@ -26,3 +26,17 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+
+  # Mac runners use up the Actions allowance of a private repo faster than Linux ones.
+  mac-app:
+    needs: check
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run app

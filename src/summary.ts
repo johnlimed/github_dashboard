@@ -1,7 +1,7 @@
 import type { Dashboard, Repo, RepoSummary, Run, State, WorkflowSummary } from './types.ts'
 
 const HISTORY = 12
-const RECENT = 25
+const RECENT = 60
 const ORDER: State[] = ['failing', 'running', 'passing', 'stopped']
 
 export function runState(status: string, conclusion: string | null): State {

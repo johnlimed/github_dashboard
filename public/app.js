@@ -1,8 +1,15 @@
 import { ago, duration } from './format.js'
+import { lanePath, layoutGraph } from './graph.js'
 
 /** @import { Dashboard, RepoSummary, Run, State, WorkflowSummary } from '../src/types.ts' */
 
 const REFRESH_MS = 60_000
+const COLUMN = 22
+const ROW = 44
+const NODE = 9
+/** Line colours, in a fixed order chosen to stay apart for colour-blind eyes. Repos after these are grey. */
+const LANES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263']
+const OTHER_LANE = '#8089a3'
 /** @type {Record<State, { icon: string, label: string }>} */
 const STATES = {
   failing: { icon: '✕', label: 'Failing' },
@@ -15,6 +22,10 @@ const STATES = {
 let dashboard = null
 /** @type {State | null} */
 let filter = null
+/** The repo picked in the list. @type {string | null} */
+let picked = null
+/** @type {Map<string, string>} */
+let colours = new Map()
 let lastBody = ''
 let updatedAt = 0
 let busy = false
@@ -71,6 +82,25 @@ function historyBar(run) {
   return node
 }
 
+/** @param {string} tag @param {Record<string, string | number>} attributes @param {...(Node | string)} children */
+function svg(tag, attributes, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value))
+  node.append(...children)
+  return node
+}
+
+/** @param {string} repo */
+const colourOf = (repo) => colours.get(repo) ?? OTHER_LANE
+/** @param {string} repo */
+const shortName = (repo) => repo.split('/').at(-1) ?? repo
+
+/** Gives a node its repo's line colour. @param {HTMLElement} node @param {string} repo */
+function tint(node, repo) {
+  node.style.setProperty('--lane', colourOf(repo))
+  return node
+}
+
 /** @param {WorkflowSummary} workflow */
 function workflowRow({ name, state, latest, history }) {
   const took = state === 'running' ? latest.detail : duration(latest.startedAt, latest.updatedAt)
@@ -80,34 +110,81 @@ function workflowRow({ name, state, latest, history }) {
   return el(
     'div',
     'workflow',
+    link(latest.url, 'name', name),
     badge(state),
-    el('div', 'what', link(latest.url, 'name', name), el('span', 'title', latest.title)),
     bars,
-    el('div', 'meta', when(latest.startedAt), el('span', '', took)),
+    el('div', 'meta', when(latest.startedAt), took ? ` · ${took}` : ''),
   )
 }
 
 /** @param {RepoSummary} repo */
-function repoCard(repo) {
+function healthCard(repo) {
   const heading = el('h3', '', link(`${repo.url}/actions`, '', repo.fullName))
   if (repo.private) heading.append(el('span', 'tag', 'Private'))
-  return el('article', 'repo', heading, ...repo.workflows.map(workflowRow))
+  return tint(el('article', 'card', heading, ...repo.workflows.map(workflowRow)), repo.fullName)
+}
+
+/** @param {RepoSummary & { state: State }} repo */
+function repoItem(repo) {
+  const label = el('span', 'visually-hidden', `, ${STATES[repo.state].label}`)
+  const button = /** @type {HTMLButtonElement} */ (
+    tint(el('button', 'repo', el('span', 'line'), el('span', 'repo-name', shortName(repo.fullName)), icon(repo.state), label), repo.fullName)
+  )
+  button.type = 'button'
+  button.title = repo.fullName
+  button.dataset.key = `repo:${repo.fullName}`
+  button.ariaPressed = String(picked === repo.fullName)
+  button.onclick = () => {
+    picked = picked === repo.fullName ? null : repo.fullName
+    render()
+  }
+  return el('li', '', button)
 }
 
 /** @param {Dashboard['recent'][number]} run */
-function recentRow(run) {
+function runRow(run) {
   const state = el('span', 'visually-hidden', `${STATES[run.state].label}: `)
-  return el(
-    'li',
-    '',
-    icon(run.state),
+  return tint(
     el(
-      'div',
-      'what',
-      link(run.url, 'name', state, run.title || run.workflow),
-      el('span', 'title', `${run.repo.split('/').at(-1)} · ${run.workflow} · ${run.branch}`),
+      'li',
+      'run',
+      el('span', 'chip', shortName(run.repo)),
+      el(
+        'div',
+        'what',
+        link(run.url, 'name', state, run.title || run.workflow),
+        el('div', 'soft', `${run.workflow} · `, el('span', 'branch', run.branch)),
+      ),
+      when(run.startedAt),
     ),
-    when(run.startedAt),
+    run.repo,
+  )
+}
+
+/** The lines are decoration for the list beside them, which says the same in words. @param {Dashboard['recent']} runs @param {RepoSummary[]} repos */
+function graphLines(runs, repos) {
+  const { lanes, laneOfRow, slots } = layoutGraph(runs, new Map(repos.map((repo) => [repo.fullName, repo.defaultBranch])))
+  const width = slots * COLUMN
+  const height = runs.length * ROW
+  const paths = lanes.map((lane) => svg('path', { class: 'lane', d: lanePath(lane, lanes, COLUMN, ROW), stroke: colourOf(lane.repo) }))
+  const nodes = runs.flatMap((run, row) => {
+    const x = ((lanes[laneOfRow[row] ?? 0]?.slot ?? 0) + 0.5) * COLUMN
+    const y = (row + 0.5) * ROW
+    const colour = colourOf(run.repo)
+    return [
+      svg('path', { class: 'lead', d: `M${x + NODE} ${y}H${width}`, stroke: colour }),
+      ...(run.state === 'running' ? [svg('circle', { class: 'pulse', cx: x, cy: y, r: NODE, stroke: colour })] : []),
+      svg('circle', { class: 'node', cx: x, cy: y, r: NODE, stroke: colour }),
+      svg('text', { class: `glyph ${run.state}`, x, y }, STATES[run.state].icon),
+    ]
+  })
+  return svg('svg', { width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' }, ...paths, ...nodes)
+}
+
+/** @param {Dashboard['recent']} runs @param {RepoSummary[]} repos */
+function renderGraph(runs, repos) {
+  byId('graph').replaceChildren(
+    ...(runs.length ? [graphLines(runs, repos), el('ol', '', ...runs.map(runRow))] : [el('p', 'empty', 'No recent runs to show here.')]),
   )
 }
 
@@ -118,12 +195,12 @@ function renderFilters(repos) {
     const count = state ? repos.filter((repo) => repo.state === state).length : repos.length
     const node = /** @type {HTMLButtonElement} */ (el('button', '', ...(state ? [icon(state)] : []), label, el('b', '', String(count))))
     node.type = 'button'
+    node.dataset.key = `filter:${state}`
     node.ariaPressed = String(filter === state)
     node.onclick = () => {
       filter = state
+      picked = null
       render()
-      const index = [null, 'failing', 'running', 'passing'].indexOf(state)
-      ;/** @type {HTMLElement} */ (byId('filters').children[index]).focus()
     }
     return node
   }
@@ -141,26 +218,38 @@ function renderQuiet(repos) {
   const details = byId('quiet')
   details.hidden = !repos.length
   const summary = /** @type {HTMLElement} */ (details.querySelector('summary'))
-  summary.textContent = `${repos.length} without runs${unreadable ? `, ${unreadable} of them could not be read` : ''}`
+  summary.textContent = `${repos.length} without runs${unreadable ? `, ${unreadable} could not be read` : ''}`
   const items = repos.map((repo) => el('li', '', link(repo.url, '', repo.fullName), repo.error ? ` ${repo.error}` : ''))
   details.querySelector('ul')?.replaceChildren(...items)
 }
 
+/** @param {RepoSummary} repo @returns {repo is RepoSummary & { state: State }} */
+const hasRuns = (repo) => repo.state !== null
+
 function render() {
   if (!dashboard) return
+  const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.key : undefined
+  // By name, not by result, so a repo keeps its colour when its result changes.
+  const names = dashboard.repos.filter(hasRuns).map((repo) => repo.fullName).sort()
+  colours = new Map(names.map((name, index) => [name, LANES[index] ?? OTHER_LANE]))
+  if (picked && !names.includes(picked)) picked = null
+
   const words = search.value.trim().toLowerCase()
   const found = dashboard.repos.filter((repo) => repo.fullName.toLowerCase().includes(words))
-  const active = found.filter((repo) => repo.state)
-  const shown = active.filter((repo) => !filter || repo.state === filter)
+  const active = found.filter(hasRuns)
+  const listed = active.filter((repo) => !filter || repo.state === filter)
+  const chosen = listed.some((repo) => repo.fullName === picked) ? listed.filter((repo) => repo.fullName === picked) : listed
+  const chosenNames = new Set(chosen.map((repo) => repo.fullName))
+
   renderFilters(active)
-  byId('repos').replaceChildren(...(shown.length ? shown.map(repoCard) : [el('p', 'empty', 'No repos to show here.')]))
-  renderQuiet(found.filter((repo) => !repo.state))
-  byId('recent').replaceChildren(
-    ...(dashboard.recent.length ? dashboard.recent.map(recentRow) : [el('li', 'empty', 'No runs yet.')]),
-  )
+  byId('repos').replaceChildren(...(listed.length ? listed.map(repoItem) : [el('li', 'empty', 'No repos to show here.')]))
+  renderQuiet(found.filter((repo) => !hasRuns(repo)))
+  renderGraph(dashboard.recent.filter((run) => chosenNames.has(run.repo)), chosen)
+  byId('health').replaceChildren(...chosen.map(healthCard))
   const failing = dashboard.repos.filter((repo) => repo.state === 'failing').length
   document.title = failing ? `(${failing}) Runboard` : 'Runboard'
   byId('main').hidden = false
+  if (focused) /** @type {HTMLElement | null} */ (document.querySelector(`[data-key="${CSS.escape(focused)}"]`))?.focus()
 }
 
 function renderTimes() {

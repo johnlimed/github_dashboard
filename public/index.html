@@ -10,28 +10,30 @@
   </head>
   <body>
     <header>
-      <img src="/icon.svg" alt="" width="36" height="36" />
+      <img src="/icon.svg" alt="" width="30" height="30" />
       <h1>Runboard</h1>
+      <div id="filters" role="group" aria-label="Show repos by result"></div>
       <p id="updated" role="status">Loading…</p>
       <button id="refresh" type="button">Refresh</button>
     </header>
     <div id="notice" role="alert" hidden></div>
     <main id="main" hidden>
-      <section aria-labelledby="repos-title">
+      <nav aria-labelledby="repos-title">
         <h2 id="repos-title">Repos</h2>
-        <div class="controls">
-          <div id="filters" role="group" aria-label="Show repos by result"></div>
-          <input id="search" type="search" placeholder="Find a repo" aria-label="Find a repo" />
-        </div>
-        <div id="repos"></div>
+        <input id="search" type="search" placeholder="Find a repo" aria-label="Find a repo" />
+        <ul id="repos"></ul>
         <details id="quiet" hidden>
           <summary></summary>
           <ul></ul>
         </details>
+      </nav>
+      <section class="graph-pane" aria-labelledby="graph-title">
+        <h2 id="graph-title">Latest runs</h2>
+        <div id="graph"></div>
       </section>
-      <section aria-labelledby="recent-title">
-        <h2 id="recent-title">Latest runs</h2>
-        <ol id="recent"></ol>
+      <section class="health-pane" aria-labelledby="health-title">
+        <h2 id="health-title">Workflows</h2>
+        <div id="health"></div>
       </section>
     </main>
   </body>
