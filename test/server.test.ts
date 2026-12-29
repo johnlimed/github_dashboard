@@ -26,7 +26,7 @@ const empty = async () => ({ repos: [], recent: [] })
 
 test('serves the page and the data', async (t) => {
   const get = await start(t, empty)
-  assert.match((await get('/')).body, /GitHub Dashboard/)
+  assert.match((await get('/')).body, /Runboard/)
   assert.deepEqual(JSON.parse((await get('/api/dashboard')).body), { repos: [], recent: [] })
 })
 

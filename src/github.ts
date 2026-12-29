@@ -59,7 +59,7 @@ export function createGitHub(getToken: () => Promise<string>, fetcher: typeof fe
         headers: {
           accept: 'application/vnd.github+json',
           authorization: `Bearer ${token}`,
-          'user-agent': 'github-dashboard',
+          'user-agent': 'runboard',
           'x-github-api-version': '2022-11-28',
           ...(known && { 'if-none-match': known.etag }),
         },

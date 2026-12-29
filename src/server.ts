@@ -37,8 +37,8 @@ export function createApp(load: () => Promise<Dashboard>): Server {
     }
     const json = (status: number, body: unknown) => send(status, 'application/json; charset=utf-8', JSON.stringify(body))
     try {
-      if (!isLocalHost(request.headers.host)) return json(403, { message: 'Open the dashboard at localhost.' })
-      if (request.method !== 'GET') return json(405, { message: 'The dashboard only reads.' })
+      if (!isLocalHost(request.headers.host)) return json(403, { message: 'Open Runboard at localhost.' })
+      if (request.method !== 'GET') return json(405, { message: 'Runboard only reads.' })
       const path = (request.url ?? '/').split('?')[0] ?? '/'
       if (path === '/api/dashboard') return json(200, await loadOnce())
       const file = Object.hasOwn(FILES, path) ? FILES[path] : undefined
@@ -47,7 +47,7 @@ export function createApp(load: () => Promise<Dashboard>): Server {
     } catch (error) {
       if (error instanceof UserError) return json(error.code === 'signed-out' ? 401 : 502, { code: error.code, message: error.message })
       console.error(error)
-      json(500, { message: 'Something went wrong in the dashboard. The terminal has the details.' })
+      json(500, { message: 'Something went wrong in Runboard. The terminal has the details.' })
     }
   })
 }

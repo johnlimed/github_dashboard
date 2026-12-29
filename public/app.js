@@ -159,7 +159,7 @@ function render() {
     ...(dashboard.recent.length ? dashboard.recent.map(recentRow) : [el('li', 'empty', 'No runs yet.')]),
   )
   const failing = dashboard.repos.filter((repo) => repo.state === 'failing').length
-  document.title = failing ? `(${failing}) GitHub Dashboard` : 'GitHub Dashboard'
+  document.title = failing ? `(${failing}) Runboard` : 'Runboard'
   byId('main').hidden = false
 }
 
@@ -197,7 +197,7 @@ async function refresh() {
       render()
     }
   } catch {
-    renderNotice({ message: 'The dashboard is not running. Start it again with npm start.' })
+    renderNotice({ message: 'Runboard is not running. Start it again with npm start.' })
   } finally {
     busy = false
     refreshButton.disabled = false

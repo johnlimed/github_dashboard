@@ -12,5 +12,5 @@ export async function getToken(): Promise<string> {
   } catch {
     // gh is missing or signed out: the message below covers both.
   }
-  throw new UserError('signed-out', 'The dashboard is not signed in to GitHub.')
+  throw new UserError('signed-out', 'Runboard is not signed in to GitHub.')
 }

@@ -1,4 +1,4 @@
-# GitHub Dashboard
+# Runboard
 
 A small dashboard for the GitHub Actions of all your repos. It runs on your own computer and only reads.
 
