@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitHub Dashboard</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="/icon.svg" alt="" width="36" height="36" />
+      <h1>GitHub Dashboard</h1>
+      <p id="updated" role="status">Loading…</p>
+      <button id="refresh" type="button">Refresh</button>
+    </header>
+    <div id="notice" role="alert" hidden></div>
+    <main id="main" hidden>
+      <section aria-labelledby="repos-title">
+        <h2 id="repos-title">Repos</h2>
+        <div class="controls">
+          <div id="filters" role="group" aria-label="Show repos by result"></div>
+          <input id="search" type="search" placeholder="Find a repo" aria-label="Find a repo" />
+        </div>
+        <div id="repos"></div>
+        <details id="quiet" hidden>
+          <summary></summary>
+          <ul></ul>
+        </details>
+      </section>
+      <section aria-labelledby="recent-title">
+        <h2 id="recent-title">Latest runs</h2>
+        <ol id="recent"></ol>
+      </section>
+    </main>
+  </body>
+</html>
