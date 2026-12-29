@@ -33,12 +33,16 @@ let picked = null
 let colours = new Map()
 let lastBody = ''
 let updatedAt = 0
-let busy = false
+/** What is being refreshed, if anything. A new sign-in does not wait for the last one's. @type {typeof github | null} */
+let loading = null
 let github = createGitHub(backend.send)
+let installUrl = ''
+let everyRepo = false
 
 /** @param {string} id */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id))
 const search = /** @type {HTMLInputElement} */ (byId('search'))
+const chooseButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('.choose-repos'))
 const refreshButton = /** @type {HTMLButtonElement} */ (byId('refresh'))
 
 /**
@@ -271,7 +275,7 @@ function renderNotice(message) {
 
 /** A new sign-in can see different repos, so there is nothing to show until it has chosen some. */
 function renderChoose() {
-  const none = dashboard?.repos.length === 0
+  const none = !everyRepo && dashboard?.repos.length === 0
   byId('choose').hidden = !none
   byId('filters').hidden = none
   byId('main').classList.toggle('empty-account', none)
@@ -295,28 +299,39 @@ function showBoard(on) {
   }
 }
 
-/** @param {string} [message] */
-function signedOut(message) {
+/** Shows the sign-in page, or the dashboard when there is a login. @param {string} [problem] */
+async function start(problem) {
   dashboard = null
   filter = picked = null
   lastBody = ''
   updatedAt = 0
   search.value = ''
-  github = createGitHub(backend.send)
   document.title = 'Runboard'
+  showWelcome('Loading your repos…')
   showBoard(false)
-  backend.showStatus('Not signed in', 0)
-  startSignIn(() => {
-    showWelcome('Loading your repos…')
-    refresh()
-  }, message)
+  // Anything still loading for the last login is thrown away.
+  github = createGitHub(backend.send)
+  try {
+    const session = await backend.session()
+    installUrl = session.installUrl
+    everyRepo = session.usingComputer ?? false
+    if (session.signedIn && !problem) {
+      github = createGitHub(backend.send, everyRepo)
+      for (const node of chooseButtons) node.hidden = everyRepo
+      return await refresh()
+    }
+    backend.showStatus('Not signed in', 0)
+    startSignIn({ onSignedIn: start, computerLogin: session.computerLogin, problem })
+  } catch (error) {
+    if (!(error instanceof UserError)) console.error(error)
+    showWelcome(error instanceof UserError ? error.message : 'Something went wrong in Runboard.')
+  }
 }
 
 async function refresh() {
-  if (busy) return
-  busy = true
+  if (loading === github) return
+  const asked = (loading = github)
   refreshButton.disabled = true
-  const asked = github
   try {
     const loaded = await loadDashboard(asked)
     // Signed out while this was loading.
@@ -335,39 +350,35 @@ async function refresh() {
     reportStatus(loaded)
   } catch (error) {
     if (asked !== github) return
-    if (error instanceof UserError && error.code === 'signed-out') return signedOut(error.message)
+    if (error instanceof UserError && error.code === 'signed-out') return void start(error.message)
     if (!(error instanceof UserError)) console.error(error)
     showBoard(true)
     if (!dashboard) byId('updated').textContent = ''
     renderNotice(error instanceof UserError ? error.message : 'Something went wrong in Runboard.')
     backend.showStatus('Could not reach GitHub', 0)
   } finally {
-    busy = false
-    refreshButton.disabled = false
-    renderTimes()
+    if (loading === asked) {
+      loading = null
+      refreshButton.disabled = false
+      renderTimes()
+    }
   }
 }
 
-async function start() {
-  const { signedIn } = await backend.session()
-  if (!signedIn) return signedOut()
-  showWelcome('Loading your repos…')
-  await refresh()
-}
-
-document.documentElement.classList.toggle('mac', navigator.userAgent.includes('Mac'))
+document.documentElement.classList.toggle('mac', backend.desktop && navigator.userAgent.includes('Mac'))
 search.oninput = render
 refreshButton.onclick = refresh
-for (const node of document.querySelectorAll('.choose-repos')) node.addEventListener('click', () => backend.chooseRepos())
+for (const node of chooseButtons) node.onclick = () => backend.openLink(installUrl)
 for (const node of document.querySelectorAll('.sign-out')) {
   node.addEventListener('click', async () => {
     await backend.signOut()
-    signedOut()
+    start()
   })
 }
 document.addEventListener('click', (event) => {
   const anchor = event.target instanceof Element ? event.target.closest('a') : null
-  if (!anchor) return
+  // In a browser, links open by themselves.
+  if (!anchor || !backend.desktop) return
   event.preventDefault()
   backend.openLink(anchor.href)
 })
@@ -376,10 +387,14 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault()
   if (!byId('main').hidden) refresh()
 })
-// Also when the window is closed: the menu bar or tray icon needs it.
+const isDue = () => (updatedAt > 0 || !byId('notice').hidden) && Date.now() - updatedAt >= REFRESH_MS - 1000
+// The desktop app goes on while its window is closed, for the menu bar or tray icon. A hidden tab can wait.
 setInterval(() => {
-  if (updatedAt || !byId('notice').hidden) refresh()
+  if (isDue() && (backend.desktop || !document.hidden)) refresh()
 }, REFRESH_MS)
+document.addEventListener('visibilitychange', () => {
+  if (isDue() && !document.hidden) refresh()
+})
 // Coming back from choosing repos on GitHub.
 window.addEventListener('focus', () => {
   if (dashboard && !dashboard.repos.length) refresh()

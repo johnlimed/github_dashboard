@@ -55,7 +55,8 @@ function explain({ status, limited }: Answer): UserError {
   return new UserError('github', `GitHub answered with an error (${status}).`)
 }
 
-export function createGitHub(send: Send): GitHub {
+/** @param everyRepo for a login that is not Runboard's own, which has no list of chosen repos */
+export function createGitHub(send: Send, everyRepo = false): GitHub {
   // GitHub does not count "not modified" answers towards the hourly limit, which makes frequent refreshes cheap.
   const seen = new Map<string, { etag: string; body: unknown }>()
 
@@ -74,27 +75,28 @@ export function createGitHub(send: Send): GitHub {
     return body
   }
 
-  async function getPages(path: string, key: string): Promise<Json[]> {
+  async function getPages(path: string, key?: string): Promise<Json[]> {
     const items: Json[] = []
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const batch = list(field(await get(`${path}?per_page=${PAGE}&page=${page}`), key))
+      const answer = await get(`${path}?per_page=${PAGE}&page=${page}`)
+      const batch = list(key ? field(answer, key) : answer)
       items.push(...batch)
       if (batch.length < PAGE) break
     }
     return items
   }
 
+  /** The repos people chose when they installed Runboard's GitHub App on an account or organisation. */
+  async function getChosenRepos(): Promise<Json[]> {
+    const installations = (await getPages('/user/installations', 'installations')).filter((item) => !item.suspended_at)
+    const repos = await Promise.all(installations.map((item) => getPages(`/user/installations/${Number(item.id)}/repositories`, 'repositories')))
+    return repos.flat()
+  }
+
   return {
-    // The repos people chose when they installed Runboard's GitHub App on an account or organisation.
     async listRepos() {
-      const installations = (await getPages('/user/installations', 'installations')).filter((item) => !item.suspended_at)
-      const repos = await Promise.all(
-        installations.map((item) => getPages(`/user/installations/${Number(item.id)}/repositories`, 'repositories')),
-      )
-      return repos
-        .flat()
-        .filter((repo) => repo.archived !== true)
-        .map(toRepo)
+      const repos = await (everyRepo ? getPages('/user/repos') : getChosenRepos())
+      return repos.filter((repo) => repo.archived !== true).map(toRepo)
     },
     async listRuns(repo) {
       return list(field(await get(`/repos/${repo}/actions/runs?per_page=50`), 'workflow_runs')).map(toRun)

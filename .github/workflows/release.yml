@@ -21,8 +21,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$(jq -r .clientId src-tauri/github-app.json)" ]; then
-            echo "::error::src-tauri/github-app.json has no client id, so nobody could sign in."
+          if [ -z "$(jq -r .clientId github-app.json)" ]; then
+            echo "::error::github-app.json has no client id, so nobody could sign in."
             exit 1
           fi
           tag="v$(jq -r .version package.json)"

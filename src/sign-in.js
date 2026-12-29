@@ -27,11 +27,12 @@ export function showWelcome(text) {
 
 /**
  * The sign-in page: a button, then the code to enter on GitHub.
- * @param {() => void} onSignedIn @param {string} [problem]
+ * @param {{ onSignedIn: () => void, computerLogin?: boolean, problem?: string }} options
  */
-export function startSignIn(onSignedIn, problem) {
+export function startSignIn({ onSignedIn, computerLogin = false, problem }) {
   /** @param {unknown} error */
-  const again = (error) => startSignIn(onSignedIn, error instanceof Error ? error.message : 'Sign-in did not work. Please try again.')
+  const again = (error) =>
+    startSignIn({ onSignedIn, computerLogin, problem: error instanceof Error ? error.message : 'Sign-in did not work. Please try again.' })
 
   async function begin() {
     showWelcome('Asking GitHub for a code…')
@@ -46,21 +47,24 @@ export function startSignIn(onSignedIn, problem) {
     }
   }
 
+  const useComputerLogin = () => backend.useComputerLogin().then(onSignedIn, again)
+
   /** @param {string} code */
   function showCode(code) {
     const shown = paragraph(code, 'code')
     const open = button(
       'Copy code and open GitHub',
-      async () => {
+      () => {
+        // Not waited for: a browser only opens a new tab straight after the click.
         // If copying is not allowed, the code is still there to type.
-        await navigator.clipboard.writeText(code).catch(() => {})
-        backend.openSignIn()
+        navigator.clipboard.writeText(code).catch(() => {})
+        backend.openLink('https://github.com/login/device')
       },
       'primary',
     )
     const cancel = button('Cancel', () => {
       backend.cancelSignIn()
-      startSignIn(onSignedIn)
+      startSignIn({ onSignedIn, computerLogin })
     })
     body().replaceChildren(paragraph('Enter this code on GitHub to sign in.'), shown, open, paragraph('Waiting for GitHub…'), cancel)
     open.focus()
@@ -70,6 +74,7 @@ export function startSignIn(onSignedIn, problem) {
     ...(problem ? [paragraph(problem, 'problem')] : []),
     paragraph('See the GitHub Actions of all your repos in one place.'),
     button('Sign in with GitHub', begin, 'primary'),
+    ...(computerLogin ? [button('Use this computer’s GitHub login', useComputerLogin)] : []),
     paragraph('Runboard can only read your runs. It never sees your code or your password.'),
   )
 }

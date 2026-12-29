@@ -7,6 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "start": "npm run build && node server/main.ts",
     "dev": "tauri dev",
     "app": "tauri build",
     "build": "tsc -p tsconfig.build.json && cp src/index.html src/style.css src/icon.svg build/",

@@ -28,6 +28,7 @@ struct GitHubApp {
 #[serde(rename_all = "camelCase")]
 struct Session {
     signed_in: bool,
+    install_url: String,
 }
 
 #[derive(Serialize)]
@@ -36,9 +37,11 @@ struct SignInCode {
 }
 
 #[tauri::command]
-async fn session(auth: State<'_, Auth>) -> Result<Session, Error> {
+async fn session(auth: State<'_, Auth>, github_app: State<'_, GitHubApp>) -> Result<Session, Error> {
+    let install_url = format!("https://github.com/apps/{}/installations/new", github_app.slug);
     Ok(Session {
         signed_in: auth.signed_in().await,
+        install_url,
     })
 }
 
@@ -86,11 +89,6 @@ fn open_link(app: AppHandle, url: &str) -> Result<(), Error> {
 }
 
 #[tauri::command]
-fn choose_repos(app: AppHandle, github_app: State<'_, GitHubApp>) -> Result<(), Error> {
-    open_link(app, &format!("https://github.com/apps/{}/installations/new", github_app.slug))
-}
-
-#[tauri::command]
 fn show_status(tray: State<'_, Tray>, text: &str, failing: u32) {
     if let Err(error) = tray.show(text, failing) {
         eprintln!("The tray icon could not be updated: {error}");
@@ -117,7 +115,7 @@ fn keep_checking() {
 }
 
 pub fn run() {
-    let github_app: GitHubApp = serde_json::from_str(include_str!("../github-app.json")).expect("github-app.json is valid");
+    let github_app: GitHubApp = serde_json::from_str(include_str!("../../github-app.json")).expect("github-app.json is valid");
     let http = reqwest::Client::builder()
         .user_agent("runboard")
         .timeout(Duration::from_secs(20))
@@ -153,7 +151,6 @@ pub fn run() {
             sign_out,
             github_get,
             open_link,
-            choose_repos,
             show_status
         ])
         .build(tauri::generate_context!())

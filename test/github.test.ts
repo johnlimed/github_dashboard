@@ -18,6 +18,14 @@ test('repos come from every installation, page by page, without archived ones', 
   assert.equal((await github.listRepos()).length, 102)
 })
 
+test('the computer’s own login lists every repo', async () => {
+  const github = createGitHub(async (path) => {
+    assert.match(path, /^\/user\/repos\?/)
+    return answer([{ full_name: 'sam/reef' }])
+  }, true)
+  assert.deepEqual((await github.listRepos()).map((r) => r.fullName), ['sam/reef'])
+})
+
 test('an unchanged answer is reused', async () => {
   const etags: (string | null)[] = []
   const github = createGitHub(async (_path, etag) => {
